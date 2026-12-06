@@ -195,6 +195,18 @@ export function replaceAuthInfoFee(authInfoBytes: Uint8Array, fee: Uint8Array): 
   return concat(...parts);
 }
 
+/** The messages (type URL and value) in a TxBody. */
+export function bodyMessages(bodyBytes: Uint8Array): AnyMsg[] {
+  return readFields(bodyBytes)
+    .filter((f) => f.field === 1 && f.bytes)
+    .map((f) => {
+      const inner = readFields(f.bytes!);
+      const t = inner.find((x) => x.field === 1 && x.bytes);
+      const v = inner.find((x) => x.field === 2 && x.bytes);
+      return { typeUrl: t?.bytes ? new TextDecoder().decode(t.bytes) : "", value: v?.bytes ?? new Uint8Array() };
+    });
+}
+
 /** Type URLs of the messages in a TxBody. */
 export function bodyMessageTypeUrls(bodyBytes: Uint8Array): string[] {
   return readFields(bodyBytes)

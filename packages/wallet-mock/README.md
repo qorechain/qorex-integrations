@@ -82,7 +82,9 @@ The site connection is shared by the three lanes, as in QoreX: the first `eth_re
 
 ### `signAndBroadcast`
 
-Validates the request as QoreX does (1 to 32 messages, memo up to 256 bytes, wallet-only PQC key messages refused, chain must be the selected one), asks for approval, then:
+Validates the request as QoreX does (1 to 32 messages, memo up to 256 bytes, chain must be the selected one, wallet-only messages refused), asks for approval, then:
+
+Wallet-only messages are the ones QoreX sends from its own screens only: PQC and KEM key management, PQC multisig, authenticators and spending rules, abstract accounts, EVM and SVM windows, EVM delegation and Solana transactions (`WALLET_ONLY_TYPE_URLS`). They are refused directly, inside authz `MsgExec` at any depth, and as the message of an authz `GenericAuthorization` grant. A grant of `MsgGrant`, `MsgExec` or `MsgGrantAllowance` is refused, and so is an `MsgExec` or `MsgGrant` the mock cannot decode. `signDirect` applies the same check to the SignDoc's body.
 
 1. reads the account's ML-DSA-87 key from REST; when none is registered it first sends a `MsgRegisterPQCKeyV2` transaction (register once), as QoreX does;
 2. signs hybrid with QoreSign, gas from the hint clamped to 100,000 to 5,000,000 (400,000 when absent), fee 0.15 uqor per gas;
@@ -97,7 +99,7 @@ When the body has no hybrid layer, the mock checks that the account's registered
 
 - No lock screen, no approval window: approvals are `approveNext` / `rejectNext` / `autoApprove`.
 - `signDirect` reports `pub_key.type` as `/cosmos.crypto.secp256k1.PubKey`.
-- `signAndBroadcast` does not decode messages to refuse those QoreX cannot display.
+- Apart from `MsgExec` and `MsgGrant`, the mock does not decode messages to refuse those QoreX cannot display, nor check the limits of a fee allowance.
 - Where QoreX has an answer today the mock uses QoreX's message, except two reworded ones: the refusal of a SignDoc without the layer and of a foreign chain in `experimentalSuggestChain`. Messages that start with `QoreX (mock):` are the mock's own, and the planned profile's messages for new situations are the mock's best guess.
 - Solana `signAndSendTransaction` is refused: the mock never sends to Solana.
 - `eth_sendTransaction` (planned) does not open the EVM authorization window QoreChain requires; the node's answer is returned as is.

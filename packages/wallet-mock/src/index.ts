@@ -14,7 +14,16 @@ import { resolveOptions, type QorexMockChainId, type QorexMockOptions, type Reso
 
 export { PUBLIC_TEST_MNEMONIC } from "./keys.js";
 export { QOREX_MOCK_UUID } from "./install.js";
-export { PLANNED_MIN_HYBRID_GAS, WALLET_ONLY_TYPE_URLS, feeForGas, raiseGasForLayer } from "./native.js";
+export {
+  ANY_MESSAGE_GRANT,
+  FEE_ALLOWANCE_GRANT,
+  PLANNED_MIN_HYBRID_GAS,
+  WALLET_ONLY_TYPE_URLS,
+  feeForGas,
+  flattenMessageTypeUrls,
+  raiseGasForLayer,
+  walletOnlyRefusal,
+} from "./native.js";
 export type { QorexMockNativeProvider, QorexMockOfflineSigner } from "./native.js";
 export type { QorexMockSvmProvider, QorexMockSolanaWallet } from "./svm.js";
 export type { QorexMockAddresses, QorexMockControl, QorexMockInjected } from "./install.js";

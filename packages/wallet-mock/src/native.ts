@@ -47,23 +47,141 @@ import {
 import { fetchAccountInfo, waitForTx } from "./chain.js";
 import type { MockController, QorexMockRequest } from "./controller.js";
 import {
-  bodyMessageTypeUrls,
+  bodyMessages,
   encodeAuthInfo,
   encodeFee,
   encodeTxBody,
   readAuthInfoFee,
+  readFields,
   replaceAuthInfoFee,
   type AnyMsg,
 } from "./proto.js";
 import { bytesFrom, walletError } from "./util.js";
 
-/** Messages only the wallet itself may send. */
+/**
+ * Stands for an authz grant of MsgGrant or MsgExec: the grantee could grant or
+ * execute any message for the account, so it reaches every message below. Not a
+ * real type URL (no leading slash), so no chain message can be mistaken for it.
+ */
+export const ANY_MESSAGE_GRANT = "qorex:grant-of-any-message";
+/** An authz grant of MsgGrantAllowance: the grantee could create an open-ended fee allowance. */
+export const FEE_ALLOWANCE_GRANT = "qorex:grant-of-fee-allowances";
+
+/**
+ * Messages only the wallet itself may send, the same list QoreX refuses from a
+ * website: directly, inside authz MsgExec at any depth, and as the message of
+ * an authz GenericAuthorization grant.
+ */
 export const WALLET_ONLY_TYPE_URLS: ReadonlySet<string> = new Set([
+  // The account's ML-DSA-87 key.
   "/qorechain.pqc.v1.MsgRegisterPQCKey",
   "/qorechain.pqc.v1.MsgRegisterPQCKeyV2",
   "/qorechain.pqc.v1.MsgMigratePQCKey",
   "/qorechain.pqc.v1.MsgRotatePQCKey",
+  // Who may spend from the account, and how much.
+  "/qorechain.abstractaccount.v1.MsgRegisterAuthenticator",
+  "/qorechain.abstractaccount.v1.MsgRevokeAuthenticator",
+  "/qorechain.abstractaccount.v1.MsgUpdateSpendingRules",
+  "/qorechain.abstractaccount.v1.MsgCreateAbstractAccount",
+  "/qorechain.pqc.v1.MsgOpenEVMWindow",
+  "/qorechain.pqc.v1.MsgAuthorizeEVMDelegation",
+  "/qorechain.pqc.v1.MsgCloseEVMWindow",
+  "/qorechain.pqc.v1.MsgClearEVMDelegation",
+  // The rest of the chain's key-management list.
+  "/qorechain.pqc.v1.MsgRegisterKEMKey",
+  "/qorechain.pqc.v1.MsgRemoveKEMKey",
+  "/qorechain.pqc.v1.MsgRegisterPQCMultisig",
+  // The SVM window and Solana transactions: QoreX sends these from its own screens only.
+  "/qorechain.pqc.v1.MsgOpenSVMWindow",
+  "/qorechain.pqc.v1.MsgCloseSVMWindow",
+  "/qorechain.svm.v1.MsgSolanaTransaction",
+  ANY_MESSAGE_GRANT,
+  FEE_ALLOWANCE_GRANT,
 ]);
+
+const MSG_EXEC = "/cosmos.authz.v1beta1.MsgExec";
+const MSG_GRANT = "/cosmos.authz.v1beta1.MsgGrant";
+const GENERIC_AUTHORIZATION = "/cosmos.authz.v1beta1.GenericAuthorization";
+const TRANSITIVE_GRANT_TYPE_URLS: ReadonlySet<string> = new Set([MSG_GRANT, MSG_EXEC]);
+/** How deep MsgExec is followed. A real grant is one level. */
+const MAX_EXEC_DEPTH = 8;
+
+/** The refusal QoreX shows for a wallet-only message or a grant marker. */
+export function walletOnlyRefusal(typeUrl: string): string {
+  if (typeUrl === ANY_MESSAGE_GRANT) {
+    return "QoreX: a website asked for a grant that would let another address grant or execute any message for this account, which hands over every permission it has. Refused.";
+  }
+  if (typeUrl === FEE_ALLOWANCE_GRANT) {
+    return "QoreX: a website asked for a grant that would let another address create fee allowances from this account, with no limit QoreX could check. Refused.";
+  }
+  return `QoreX: ${typeUrl} is managed by the wallet itself, not by a website`;
+}
+
+function unreadable(typeUrl: string): Error {
+  return walletError(
+    `QoreX cannot show what ${typeUrl} does, so it will not sign it. Ask the app to use a message type QoreX can display.`,
+  );
+}
+
+function decodeAnyList(fields: ReturnType<typeof readFields>, field: number): AnyMsg[] {
+  return fields
+    .filter((f) => f.field === field)
+    .map((f) => {
+      if (!f.bytes) throw new Error("not an Any");
+      const inner = readFields(f.bytes);
+      const t = inner.find((x) => x.field === 1 && x.bytes);
+      const v = inner.find((x) => x.field === 2 && x.bytes);
+      if (!t?.bytes) throw new Error("Any without a type URL");
+      return { typeUrl: new TextDecoder().decode(t.bytes), value: v?.bytes ?? new Uint8Array() };
+    });
+}
+
+/** The message a GenericAuthorization grant hands over, or undefined for other authorizations. */
+function grantedTypeUrl(value: Uint8Array): string | undefined {
+  const grant = readFields(value).find((f) => f.field === 3);
+  if (!grant) return undefined;
+  if (!grant.bytes) throw new Error("grant is not a message");
+  const [auth] = decodeAnyList(readFields(grant.bytes), 1);
+  if (!auth || auth.typeUrl !== GENERIC_AUTHORIZATION) return undefined;
+  const msg = readFields(auth.value).find((f) => f.field === 1);
+  if (msg && !msg.bytes) throw new Error("GenericAuthorization.msg is not a string");
+  return msg?.bytes ? new TextDecoder().decode(msg.bytes) : undefined;
+}
+
+/**
+ * Every type URL a message list reaches: MsgExec is followed into its payload
+ * and a GenericAuthorization grant counts as the message it grants, as in
+ * QoreX. An MsgExec or MsgGrant that cannot be decoded, or MsgExec nested
+ * deeper than 8, is refused as unreadable.
+ */
+export function flattenMessageTypeUrls(messages: readonly AnyMsg[], depth = 0): string[] {
+  const out: string[] = [];
+  for (const m of messages) {
+    out.push(m.typeUrl);
+    if (m.typeUrl === MSG_GRANT) {
+      let granted: string | undefined;
+      try {
+        granted = grantedTypeUrl(m.value);
+      } catch {
+        throw unreadable(m.typeUrl);
+      }
+      if (granted) out.push(granted);
+      if (granted && TRANSITIVE_GRANT_TYPE_URLS.has(granted)) out.push(ANY_MESSAGE_GRANT);
+      if (granted === "/cosmos.feegrant.v1beta1.MsgGrantAllowance") out.push(FEE_ALLOWANCE_GRANT);
+      continue;
+    }
+    if (m.typeUrl !== MSG_EXEC) continue;
+    if (depth >= MAX_EXEC_DEPTH) throw unreadable(m.typeUrl);
+    let inner: AnyMsg[];
+    try {
+      inner = decodeAnyList(readFields(m.value), 2);
+    } catch {
+      throw unreadable(m.typeUrl);
+    }
+    out.push(...flattenMessageTypeUrls(inner, depth + 1));
+  }
+  return out;
+}
 
 /** Gas price QoreX uses on QoreChain: 0.15 uqor per gas, rounded up. */
 export function feeForGas(gasLimit: bigint): bigint {
@@ -133,9 +251,9 @@ export function createNativeProvider(ctl: MockController): QorexMockNativeProvid
     }
   }
 
-  function assertNoWalletOnly(typeUrls: readonly string[]): void {
-    const reserved = typeUrls.find((u) => WALLET_ONLY_TYPE_URLS.has(u));
-    if (reserved) throw walletError(`QoreX: ${reserved} is managed by the wallet itself, not by a website`);
+  function assertNoWalletOnly(messages: readonly AnyMsg[]): void {
+    const reserved = flattenMessageTypeUrls(messages).find((u) => WALLET_ONLY_TYPE_URLS.has(u));
+    if (reserved) throw walletError(walletOnlyRefusal(reserved));
   }
 
   async function signingApproval(entry: QorexMockRequest): Promise<void> {
@@ -312,7 +430,7 @@ export function createNativeProvider(ctl: MockController): QorexMockNativeProvid
               "A bare classical signature over a QoreChain transaction is not allowed.",
           );
         }
-        assertNoWalletOnly(bodyMessageTypeUrls(bodyBytes));
+        assertNoWalletOnly(bodyMessages(bodyBytes));
         await signingApproval(entry);
         if (addLayer) {
           const signBytesVersion = await resolveSignBytesVersion({ ...rest(), chainId });
@@ -352,7 +470,7 @@ export function createNativeProvider(ctl: MockController): QorexMockNativeProvid
         });
         const memo = typeof req.memo === "string" ? req.memo : "";
         if (new TextEncoder().encode(memo).length > 256) throw walletError("QoreX: the memo may be at most 256 bytes");
-        assertNoWalletOnly(messages.map((m) => m.typeUrl));
+        assertNoWalletOnly(messages);
         ctl.assertNetworkAllowed(chainId);
         await signingApproval(entry);
         return broadcastHybrid(chainId, messages, memo, clampGas(req.gasLimit));

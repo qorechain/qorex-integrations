@@ -318,3 +318,68 @@ describe("native, planned profile", () => {
     expect(err.message).toMatch(/qorechain-vladi \(mainnet\) is refused/);
   });
 });
+
+// ---- the same refusals as QoreX: authz unwrapped, grants counted as the message ----
+
+const any = (m: { typeUrl: string; value: Uint8Array }) => concat(stringField(1, m.typeUrl), lenField(2, m.value));
+const exec = (...msgs: Array<{ typeUrl: string; value: Uint8Array }>) => ({
+  typeUrl: "/cosmos.authz.v1beta1.MsgExec",
+  value: concat(stringField(1, ADDRESS), ...msgs.map((m) => lenField(2, any(m)))),
+});
+const grantOf = (msg: string) => ({
+  typeUrl: "/cosmos.authz.v1beta1.MsgGrant",
+  value: concat(
+    stringField(1, ADDRESS),
+    stringField(2, "qor1grantee"),
+    lenField(3, lenField(1, any({ typeUrl: "/cosmos.authz.v1beta1.GenericAuthorization", value: stringField(1, msg) }))),
+  ),
+});
+const bare = (typeUrl: string) => ({ typeUrl, value: new Uint8Array() });
+const ROTATE = "/qorechain.pqc.v1.MsgRotatePQCKey";
+const walletOnly = (t: string) => `QoreX: ${t} is managed by the wallet itself, not by a website`;
+const ANY_GRANT =
+  "QoreX: a website asked for a grant that would let another address grant or execute any message for this account, which hands over every permission it has. Refused.";
+const FEE_GRANT =
+  "QoreX: a website asked for a grant that would let another address create fee allowances from this account, with no limit QoreX could check. Refused.";
+
+describe.each(["current", "planned"] as const)("native refusals as in QoreX, %s profile", (profile) => {
+  const cases: Array<[string, { typeUrl: string; value: Uint8Array }, string]> = [
+    ["account authority: authenticator", bare("/qorechain.abstractaccount.v1.MsgRegisterAuthenticator"), walletOnly("/qorechain.abstractaccount.v1.MsgRegisterAuthenticator")],
+    ["account authority: EVM window", bare("/qorechain.pqc.v1.MsgOpenEVMWindow"), walletOnly("/qorechain.pqc.v1.MsgOpenEVMWindow")],
+    ["account authority: spending rules", bare("/qorechain.abstractaccount.v1.MsgUpdateSpendingRules"), walletOnly("/qorechain.abstractaccount.v1.MsgUpdateSpendingRules")],
+    ["key management inside MsgExec", exec(bare(ROTATE)), walletOnly(ROTATE)],
+    ["key management two MsgExec deep", exec(exec(bare("/qorechain.pqc.v1.MsgRegisterPQCKeyV2"))), walletOnly("/qorechain.pqc.v1.MsgRegisterPQCKeyV2")],
+    ["key management as a grant target", grantOf(ROTATE), walletOnly(ROTATE)],
+    ["account authority as a grant target inside MsgExec", exec(grantOf("/qorechain.pqc.v1.MsgOpenEVMWindow")), walletOnly("/qorechain.pqc.v1.MsgOpenEVMWindow")],
+    ["a grant of MsgGrant", grantOf("/cosmos.authz.v1beta1.MsgGrant"), ANY_GRANT],
+    ["a grant of MsgExec", grantOf("/cosmos.authz.v1beta1.MsgExec"), ANY_GRANT],
+    ["a grant of fee allowances", grantOf("/cosmos.feegrant.v1beta1.MsgGrantAllowance"), FEE_GRANT],
+    [
+      "an MsgExec it cannot read",
+      { typeUrl: "/cosmos.authz.v1beta1.MsgExec", value: Uint8Array.from([0x12, 0xff, 0xff]) },
+      "QoreX cannot show what /cosmos.authz.v1beta1.MsgExec does, so it will not sign it. Ask the app to use a message type QoreX can display.",
+    ],
+  ];
+
+  it.each(cases)("signAndBroadcast refuses %s", async (_name, msg, refusal) => {
+    const { native, stub } = setup({ profile });
+    const err = await rejection(native.signAndBroadcast({ chainId: "qorechain-diana", messages: [msg] }));
+    expect(err.message).toBe(refusal);
+    expect(stub.txs).toHaveLength(0);
+  });
+
+  it.each(cases)("signDirect refuses %s", async (_name, msg, refusal) => {
+    const { native } = setup({ profile });
+    const authInfoBytes = encodeAuthInfo({ publicKey: classical.publicKey, sequence: 3n, fee: [{ denom: "uqor", amount: "100" }], gasLimit: 500_000n });
+    const bodyBytes = signPqLayer({ chainId: "qorechain-diana", bodyBytes: encodeTxBody([msg], ""), authInfoBytes, pqKey: pq }).bodyBytes;
+    const err = await rejection(native.signDirect(ADDRESS, { bodyBytes, authInfoBytes, chainId: "qorechain-diana", accountNumber: "42" }));
+    expect(err.message).toBe(refusal);
+  });
+
+  it("still signs ordinary authz: MsgExec of a send, a grant of a send", async () => {
+    const { native, stub } = setup({ profile });
+    const send = msgSend(ADDRESS, ADDRESS, "1");
+    await native.signAndBroadcast({ chainId: "qorechain-diana", messages: [exec(send), grantOf("/cosmos.bank.v1beta1.MsgSend")] });
+    expect(stub.txs).toHaveLength(1);
+  });
+});
