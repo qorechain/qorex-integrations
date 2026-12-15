@@ -70,7 +70,7 @@ The site connection is shared by the three lanes, as in QoreX: the first `eth_re
 | `wallet_switchEthereumChain` | active chain only; others 4902 | same |
 | other EVM methods | "QoreX: EVM method X not yet supported", no code | same text, code 4200 |
 | `personal_sign`, `eth_signTypedData_v4` | refused as above | signed (EIP-191, EIP-712) |
-| `eth_sendTransaction` | refused as above | signed and sent to `evmRpc` |
+| `eth_sendTransaction` | refused as above | signed and sent to `evmRpc`; a `chainId` other than the active chain is refused before approval |
 | `wallet_addEthereumChain` | refused as above | `null` for 0x2648 / 0x2649, otherwise 4902 |
 | `accountsChanged`, `chainChanged` | never emitted | emitted on connect and on `switchAccount` / `switchNetwork` |
 | `native.signAndBroadcast` | hybrid signed and broadcast | same |
@@ -103,6 +103,7 @@ When the body has no hybrid layer, the mock checks that the account's registered
 - Where QoreX has an answer today the mock uses QoreX's message, except two reworded ones: the refusal of a SignDoc without the layer and of a foreign chain in `experimentalSuggestChain`. Messages that start with `QoreX (mock):` are the mock's own, and the planned profile's messages for new situations are the mock's best guess.
 - Solana `signAndSendTransaction` is refused: the mock never sends to Solana.
 - `eth_sendTransaction` (planned) does not open the EVM authorization window QoreChain requires; the node's answer is returned as is.
+- `eth_sendTransaction` (planned) refuses a request whose `chainId` (hex, decimal or a number) names another chain than the configured one, with "QoreX: transaction is for chain X, not the active network", the same way `eth_signTypedData_v4` treats a domain `chainId`. QoreX itself always signs for its active chain and does not read `chainId`, so this check is stricter and catches a dApp that sends for the wrong chain.
 - Mainnet is refused unless `allowMainnet: true`.
 
 Apache-2.0. Copyright 2026 QoreChain Association.

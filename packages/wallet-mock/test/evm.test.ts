@@ -174,6 +174,36 @@ describe("EVM, planned profile", () => {
     expect(await recoverTransactionAddress({ serializedTransaction: raw as never })).toBe(EVM_ADDRESS);
   });
 
+  it.each([1, "0x1", "1", 9801, "0x2649", 1n])("eth_sendTransaction refuses chainId %s on chain 9800", async (chainId) => {
+    const { evm, stub, mock } = setup({ profile: "planned" });
+    const err = await rejection(evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, chainId }] }));
+    expect(err.message).toBe(`QoreX: transaction is for chain ${String(chainId)}, not the active network`);
+    // Refused before any approval, signature or request to the node.
+    expect(mock.requests.at(-1)).toMatchObject({ method: "evm:eth_sendTransaction", approval: "none", outcome: "error" });
+    expect(stub.evmRaw).toHaveLength(0);
+  });
+
+  it("eth_sendTransaction refuses a chainId that is not a number", async () => {
+    const { evm, stub } = setup({ profile: "planned" });
+    const err = await rejection(evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, chainId: "diana" }] }));
+    expect(err.message).toBe("QoreX: transaction is for chain diana, not the active network");
+    expect(stub.evmRaw).toHaveLength(0);
+  });
+
+  it.each([9800, "0x2648", "0X2648", "9800", 9800n])("eth_sendTransaction accepts chainId %s on chain 9800", async (chainId) => {
+    const { evm, stub } = setup({ profile: "planned" });
+    await evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, value: "0x1", chainId }] });
+    expect(parseTransaction(stub.evmRaw[0] as `0x${string}`).chainId).toBe(9800);
+  });
+
+  it("eth_sendTransaction on mainnet accepts chainId 9801 and refuses 9800", async () => {
+    const { evm, stub } = setup({ profile: "planned", chainId: "qorechain-vladi", allowMainnet: true });
+    const err = await rejection(evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, chainId: "0x2648" }] }));
+    expect(err.message).toBe("QoreX: transaction is for chain 0x2648, not the active network");
+    await evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, chainId: "0x2649" }] });
+    expect(parseTransaction(stub.evmRaw[0] as `0x${string}`).chainId).toBe(9801);
+  });
+
   it("eth_sendTransaction is refused on mainnet without allowMainnet", async () => {
     const { evm, stub } = setup({ profile: "planned", chainId: "qorechain-vladi" });
     const err = await rejection(evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS }] }));

@@ -10,7 +10,8 @@
 // planned: adds accountsChanged / chainChanged, code 4200 on unanswered
 // methods and 4902 on unknown chains (same message text), personal_sign,
 // eth_signTypedData_v4, eth_sendTransaction and wallet_addEthereumChain.
-// eth_sendTransaction is signed here and sent to the EVM JSON-RPC endpoint;
+// eth_sendTransaction is signed here and sent to the EVM JSON-RPC endpoint
+// (a request whose chainId names another chain is refused before approval);
 // the mock does not open the EVM authorization window QoreChain requires, so
 // the node's answer is returned as is.
 
@@ -37,6 +38,14 @@ function sameAddress(a: unknown, b: string): boolean {
 }
 
 type Hex = `0x${string}`;
+
+/** The chain a transaction request names, or undefined when it names none or not a number. */
+function txChainId(v: unknown): bigint | undefined {
+  if (typeof v === "bigint") return v;
+  if (typeof v === "number") return Number.isSafeInteger(v) ? BigInt(v) : undefined;
+  if (typeof v !== "string" || !/^(0x[0-9a-f]+|[0-9]+)$/i.test(v.trim())) return undefined;
+  return BigInt(v.trim().replace(/^0X/, "0x"));
+}
 
 function quantity(v: unknown): bigint | undefined {
   if (v === undefined || v === null || v === "") return undefined;
@@ -135,6 +144,11 @@ export function createEvmProvider(ctl: MockController): QorexEip1193Provider {
       case "eth_sendTransaction": {
         const tx = (params[0] ?? {}) as Record<string, unknown>;
         requireSigner(tx.from);
+        // A transaction that names another chain is refused before any approval:
+        // the mock signs only for the chain it was configured with.
+        if (tx.chainId !== undefined && tx.chainId !== null && txChainId(tx.chainId) !== BigInt(ctl.evmChainIdHex)) {
+          throw walletError(`QoreX: transaction is for chain ${String(tx.chainId)}, not the active network`);
+        }
         ctl.assertNetworkAllowed(ctl.chainId);
         await sign(entry);
         const from = ctl.account.evm.address;
