@@ -103,7 +103,7 @@ When the body has no hybrid layer, the mock checks that the account's registered
 - Where QoreX has an answer today the mock uses QoreX's message, except two reworded ones: the refusal of a SignDoc without the layer and of a foreign chain in `experimentalSuggestChain`. Messages that start with `QoreX (mock):` are the mock's own, and the planned profile's messages for new situations are the mock's best guess.
 - Solana `signAndSendTransaction` is refused: the mock never sends to Solana.
 - `eth_sendTransaction` (planned) does not open the EVM authorization window QoreChain requires; the node's answer is returned as is.
-- `eth_sendTransaction` (planned) refuses a request whose `chainId` (hex, decimal or a number) names another chain than the configured one, with "QoreX: transaction is for chain X, not the active network", the same way `eth_signTypedData_v4` treats a domain `chainId`. QoreX itself always signs for its active chain and does not read `chainId`, so this check is stricter and catches a dApp that sends for the wrong chain.
+- `eth_sendTransaction` (planned) refuses a request whose `chainId` (hex, decimal or a number) names another chain than the configured one, with "QoreX: transaction is for chain X, not the active network", the same way `eth_signTypedData_v4` treats a domain `chainId`. This catches a dApp that sends for the wrong chain in tests.
 - Mainnet is refused unless `allowMainnet: true`.
 
 Apache-2.0. Copyright 2026 QoreChain Association.
