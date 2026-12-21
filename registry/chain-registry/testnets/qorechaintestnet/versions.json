@@ -59,9 +59,58 @@
       "proposal": 28,
       "height": 8970638,
       "previous_version_name": "v3.2.5",
-      "recommended_version": "v3.2.6",
+      "next_version_name": "v3.2.7"
+    },
+    {
+      "name": "v3.2.7",
+      "proposal": 33,
+      "height": 9594600,
+      "previous_version_name": "v3.2.6",
+      "next_version_name": "v3.2.8"
+    },
+    {
+      "name": "v3.2.8",
+      "proposal": 36,
+      "height": 9929500,
+      "previous_version_name": "v3.2.7",
+      "next_version_name": "v3.2.9"
+    },
+    {
+      "name": "v3.2.9",
+      "proposal": 39,
+      "height": 10424000,
+      "previous_version_name": "v3.2.8",
+      "next_version_name": "v3.2.10"
+    },
+    {
+      "name": "v3.2.10",
+      "proposal": 43,
+      "height": 10654800,
+      "previous_version_name": "v3.2.9",
+      "next_version_name": "v3.3.0"
+    },
+    {
+      "name": "v3.3.0",
+      "proposal": 73,
+      "height": 11529500,
+      "previous_version_name": "v3.2.10",
+      "next_version_name": "v3.3.0-diana-fix1"
+    },
+    {
+      "name": "v3.3.0-diana-fix1",
+      "proposal": 79,
+      "height": 11870000,
+      "previous_version_name": "v3.3.0",
+      "next_version_name": "v3.3.0-diana-fix2"
+    },
+    {
+      "name": "v3.3.0-diana-fix2",
+      "proposal": 80,
+      "height": 12002500,
+      "previous_version_name": "v3.3.0-diana-fix1",
+      "recommended_version": "v3.3.0-diana-fix2",
       "compatible_versions": [
-        "v3.2.6"
+        "v3.3.0-diana-fix2"
       ]
     }
   ]

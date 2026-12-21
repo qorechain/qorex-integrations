@@ -174,6 +174,37 @@ describe("EVM, planned profile", () => {
     expect(await recoverTransactionAddress({ serializedTransaction: raw as never })).toBe(EVM_ADDRESS);
   });
 
+  it("eth_sendTransaction pads the estimate by 20 percent below the cap", async () => {
+    const { evm, stub } = setup({ profile: "planned" });
+    stub.evmTxMaxGas = "16777216";
+    await evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, value: "0x1" }] });
+    expect(parseTransaction(stub.evmRaw[0] as `0x${string}`).gas).toBe((21000n * 12n) / 10n);
+  });
+
+  it("eth_sendTransaction caps the padded estimate at the chain's tx_max_gas", async () => {
+    const { evm, stub } = setup({ profile: "planned" });
+    stub.estimateGas = `0x${(15_000_000).toString(16)}`;
+    stub.evmTxMaxGas = "16777216";
+    await evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, value: "0x1" }] });
+    expect(parseTransaction(stub.evmRaw[0] as `0x${string}`).gas).toBe(16_777_216n);
+    expect(stub.calls).toContain("GET /qorechain/pqc/v1/evm_limits");
+  });
+
+  it("eth_sendTransaction uses a lower tx_max_gas reported by the chain", async () => {
+    const { evm, stub } = setup({ profile: "planned" });
+    stub.estimateGas = `0x${(9_000_000).toString(16)}`;
+    stub.evmTxMaxGas = "10000000";
+    await evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, value: "0x1" }] });
+    expect(parseTransaction(stub.evmRaw[0] as `0x${string}`).gas).toBe(10_000_000n);
+  });
+
+  it("eth_sendTransaction falls back to 16,777,216 when the chain reports no limit", async () => {
+    const { evm, stub } = setup({ profile: "planned" });
+    stub.estimateGas = `0x${(20_000_000).toString(16)}`;
+    await evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, value: "0x1" }] });
+    expect(parseTransaction(stub.evmRaw[0] as `0x${string}`).gas).toBe(16_777_216n);
+  });
+
   it.each([1, "0x1", "1", 9801, "0x2649", 1n])("eth_sendTransaction refuses chainId %s on chain 9800", async (chainId) => {
     const { evm, stub, mock } = setup({ profile: "planned" });
     const err = await rejection(evm.request({ method: "eth_sendTransaction", params: [{ from: EVM_ADDRESS, to: EVM_ADDRESS, chainId }] }));

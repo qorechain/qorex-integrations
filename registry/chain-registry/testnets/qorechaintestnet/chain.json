@@ -38,9 +38,9 @@
   },
   "codebase": {
     "git_repo": "https://github.com/qorechain/qorechain-core",
-    "recommended_version": "v3.2.6",
+    "recommended_version": "v3.3.0-diana-fix2",
     "compatible_versions": [
-      "v3.2.6"
+      "v3.3.0-diana-fix2"
     ]
   },
   "logo_URIs": {

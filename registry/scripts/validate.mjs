@@ -989,6 +989,12 @@ async function checkLive() {
       for (const v of vs.filter((x) => x.height !== undefined)) {
         const a = applied.find((x) => x.name === v.name);
         const p = plans.find((x) => x.id === v.proposal);
+        // A scheduled upgrade: listed ahead of its height, proposal passed or in voting, not applied yet.
+        if (!a && v.height > Number(ns.height) && p && p.name === v.name && p.height === v.height && ["PROPOSAL_STATUS_PASSED", "PROPOSAL_STATUS_VOTING_PERIOD"].includes(p.status)) {
+          ok(`versions.json ${v.name}: scheduled upgrade (proposal ${v.proposal}, ${p.status === "PROPOSAL_STATUS_PASSED" ? "passed" : "in voting"}), not applied yet: height ${v.height}, chain at ${ns.height}`);
+          check(cr.codebase.recommended_version !== v.name, `versions.json ${v.name}: codebase does not recommend a release that is not applied yet`);
+          continue;
+        }
         check(a && a.height === v.height && p && p.name === v.name && p.status === "PROPOSAL_STATUS_PASSED", `versions.json ${v.name}: proposal ${v.proposal}, applied at height ${v.height}`);
       }
       for (const p of plans.filter((x) => x.status === "PROPOSAL_STATUS_VOTING_PERIOD")) info(`upgrade ${p.name} at height ${p.height} is in voting (proposal ${p.id})`);

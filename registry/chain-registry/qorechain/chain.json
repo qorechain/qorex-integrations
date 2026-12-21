@@ -38,11 +38,10 @@
   },
   "codebase": {
     "git_repo": "https://github.com/qorechain/qorechain-core",
-    "recommended_version": "v3.2.5",
+    "recommended_version": "v3.2.10",
     "compatible_versions": [
-      "v3.2.5"
-    ],
-    "tag": "v3.2.5"
+      "v3.2.10"
+    ]
   },
   "logo_URIs": {
     "png": "https://raw.githubusercontent.com/cosmos/chain-registry/master/qorechain/images/qorechain.png"

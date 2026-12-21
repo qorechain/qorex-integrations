@@ -37,6 +37,10 @@ export interface ChainStub {
   accountNumber: bigint;
   /** Result code the broadcast returns. */
   broadcastCode: number;
+  /** Answer of eth_estimateGas (hex). */
+  estimateGas: string;
+  /** `tx_max_gas` served by /qorechain/pqc/v1/evm_limits; undefined serves 404. */
+  evmTxMaxGas?: string;
   calls: string[];
 }
 
@@ -54,6 +58,7 @@ export function chainStub(opts: { registered?: Uint8Array; pqPublicKey: Uint8Arr
     sequence: 3n,
     accountNumber: 42n,
     broadcastCode: 0,
+    estimateGas: "0x5208",
     calls: [],
     fetch: async (url, init) => {
       const u = new URL(url);
@@ -64,7 +69,7 @@ export function chainStub(opts: { registered?: Uint8Array; pqPublicKey: Uint8Arr
           case "eth_getTransactionCount":
             return json(200, { jsonrpc: "2.0", id: 1, result: "0x5" });
           case "eth_estimateGas":
-            return json(200, { jsonrpc: "2.0", id: 1, result: "0x5208" });
+            return json(200, { jsonrpc: "2.0", id: 1, result: stub.estimateGas });
           case "eth_gasPrice":
             return json(200, { jsonrpc: "2.0", id: 1, result: "0x3b9aca00" });
           case "eth_sendRawTransaction":
@@ -86,6 +91,10 @@ export function chainStub(opts: { registered?: Uint8Array; pqPublicKey: Uint8Arr
         });
       }
       if (path.startsWith("/cosmos/upgrade/v1beta1/applied_plan/")) return json(200, { height: "100" });
+      if (path === "/qorechain/pqc/v1/evm_limits") {
+        if (stub.evmTxMaxGas === undefined) return json(404, { message: "not found" });
+        return json(200, { limits: { tx_max_gas: "0" }, tx_max_gas: stub.evmTxMaxGas });
+      }
       if (path === "/cosmos/tx/v1beta1/txs" && init?.method === "POST") {
         const txBytes = fromBase64((JSON.parse(init.body ?? "{}") as { tx_bytes: string }).tx_bytes);
         const tx = decodeTxRaw(txBytes);

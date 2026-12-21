@@ -4,7 +4,7 @@ Ready-to-submit entries for the three public chain registries that wallets and
 tools read to discover QoreChain mainnet (`qorechain-vladi`, EVM chain id 9801)
 and testnet (`qorechain-diana`, EVM chain id 9800).
 
-Every value was re-checked against the live chain on 27 October 2026 with
+Every value was re-checked against the live chain on 21 December 2026 with
 `scripts/validate.mjs` (see [Validation](#validation)).
 
 | Folder | Upstream repository | Upstream target path | Status (27 Oct 2026) |
@@ -31,11 +31,16 @@ Every value was re-checked against the live chain on 27 October 2026 with
 | Minimum gas price | 0.1 uqor | 0.1 uqor |
 | EVM base fee | 100 gwei (= 0.1 uqor) | same |
 | Unbonding time | 1814400s (21 days) | same |
-| Software version | v3.2.4 (upgrade proposal 13, height 3742566) | v3.2.6 (upgrade proposal 28, height 8970638) |
+| Software version | v3.2.10 (upgrade proposal 21, height 4653500) | v3.3.0 (upgrade proposal 73, height 11529500), then the testnet-only follow-ups v3.3.0-diana-fix1 (proposal 79, height 11870000) and v3.3.0-diana-fix2 (proposal 80, height 12002500) |
 | Explorer | `https://explore.qore.network` | none with a per-network URL |
 
-Pending at the time of writing: mainnet upgrade v3.2.5 (proposal 14, height
-3906833) is in its voting period.
+Scheduled, not applied: mainnet upgrade v3.3.0 (proposal 22, height 4881500,
+about 22 December 2026). Its proposal was in its voting period on 21 December
+2026. `chain-registry/qorechain/versions.json` lists it ahead of time, and the
+mainnet `codebase` stays at v3.2.10 until the upgrade is applied; the live
+validator reports the entry as scheduled while the chain is below that height.
+Once applied, move the mainnet `recommended_version` and `compatible_versions`
+to v3.3.0 (in `chain.json` and on the v3.3.0 entry).
 
 ## ethereum-lists
 
@@ -164,7 +169,8 @@ upstream.
 Changes compared with what is on upstream `master` (from the July PR):
 
 - `codebase`: `recommended_version` / `compatible_versions` move from v3.1.82
-  to v3.2.4 (mainnet, plus `tag: v3.2.4`) and v3.2.6 (testnet).
+  to v3.2.10 (mainnet; no `tag` until the v3.2.10 source tag is public) and
+  v3.3.0-diana-fix2 (testnet, the v3.3.0 release line).
 - `codebase.consensus` is omitted. The schema's `type` enum lists upstream engine
   names and nothing else, and the field is optional. If you want it kept, add it
   back at submission time with version `0.38.26` (what both networks report
@@ -173,6 +179,8 @@ Changes compared with what is on upstream `master` (from the July PR):
   `consensus` block, and every governance upgrade since then is added with its
   proposal id and applied height. The CI step that compares `codebase` with the
   matching `versions.json` entry fails without these entries.
+  Mainnet also lists v3.3.0 (proposal 22, height 4881500) as the scheduled
+  next upgrade, not applied yet (see the note under "Chain facts used").
 - `description` (chain and asset) and `keywords` rewritten to factual wording.
 - `staking.lock_duration.time`: `1814400s` (the on-chain unbonding time).
 - Mainnet explorer gains `validator_page` and `block_page`.
@@ -181,10 +189,11 @@ Changes compared with what is on upstream `master` (from the July PR):
 Before submitting:
 
 - Submit the mainnet folder alone. The public `qorechain/qorechain-core`
-  repository carries only what mainnet runs (v3.2.5, tag `v3.2.5`); testnet
-  releases ahead of mainnet have no public source, so the testnet entry
-  (`recommended_version` v3.2.6) is kept here and submitted once its version
-  is published there.
+  repository carries only what mainnet runs (source tags up to `v3.2.8` on
+  21 December 2026; the validator warns while `v3.2.10` has no public tag);
+  testnet releases ahead of mainnet have no public source, so the testnet entry
+  (`recommended_version` v3.3.0-diana-fix2) is kept here and submitted once
+  its version is published there.
 - When mainnet applies a new upgrade, bump the mainnet `codebase` and add the
   entry to `versions.json` first (`node scripts/validate.mjs` fails until both
   match the chain).

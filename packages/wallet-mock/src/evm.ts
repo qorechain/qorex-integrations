@@ -12,6 +12,8 @@
 // eth_signTypedData_v4, eth_sendTransaction and wallet_addEthereumChain.
 // eth_sendTransaction is signed here and sent to the EVM JSON-RPC endpoint
 // (a request whose chainId names another chain is refused before approval);
+// without an explicit gas, the gas is the estimate plus 20 percent, capped at
+// the chain's per-transaction limit (evm_limits tx_max_gas, else 16,777,216);
 // the mock does not open the EVM authorization window QoreChain requires, so
 // the node's answer is returned as is.
 
@@ -66,6 +68,31 @@ async function rpc(ctl: MockController, method: string, params: unknown[]): Prom
   const body = (await res.json().catch(() => ({}))) as { result?: unknown; error?: { code?: number; message?: string } };
   if (body.error) throw walletError(`QoreX: ${body.error.message ?? "EVM request failed"}`, body.error.code);
   return body.result;
+}
+
+/** Per-transaction EVM gas cap of QoreChain v3.3.0 (2^24), used when the chain does not report one. */
+export const DEFAULT_EVM_TX_MAX_GAS = 16_777_216n;
+
+function positive(v: unknown): bigint | undefined {
+  if (typeof v !== "string" && typeof v !== "number") return undefined;
+  if (!/^[0-9]+$/.test(String(v))) return undefined;
+  const n = BigInt(v);
+  return n > 0n ? n : undefined;
+}
+
+/**
+ * The most gas one EVM transaction may ask for: `tx_max_gas` from
+ * `GET /qorechain/pqc/v1/evm_limits` (the value in force), else 16,777,216.
+ */
+async function evmTxMaxGas(ctl: MockController): Promise<bigint> {
+  try {
+    const res = await ctl.fetch(`${ctl.rest}/qorechain/pqc/v1/evm_limits`);
+    if (!res.ok) return DEFAULT_EVM_TX_MAX_GAS;
+    const body = (await res.json()) as { tx_max_gas?: unknown; limits?: { tx_max_gas?: unknown } };
+    return positive(body.tx_max_gas) ?? positive(body.limits?.tx_max_gas) ?? DEFAULT_EVM_TX_MAX_GAS;
+  } catch {
+    return DEFAULT_EVM_TX_MAX_GAS;
+  }
 }
 
 export function createEvmProvider(ctl: MockController): QorexEip1193Provider {
@@ -155,7 +182,14 @@ export function createEvmProvider(ctl: MockController): QorexEip1193Provider {
         const chainId = Number(BigInt(ctl.evmChainIdHex));
         const nonce = quantity(tx.nonce) ?? BigInt((await rpc(ctl, "eth_getTransactionCount", [from, "pending"])) as string);
         const call = { from, to: tx.to, value: tx.value, data: tx.data ?? tx.input };
-        const gas = quantity(tx.gas) ?? (BigInt((await rpc(ctl, "eth_estimateGas", [call])) as string) * 12n) / 10n;
+        // Estimate plus 20 percent, capped at the chain's per-transaction limit
+        // (a larger gas limit is refused from v3.3.0).
+        let gas = quantity(tx.gas);
+        if (gas === undefined) {
+          const padded = (BigInt((await rpc(ctl, "eth_estimateGas", [call])) as string) * 12n) / 10n;
+          const cap = await evmTxMaxGas(ctl);
+          gas = padded < cap ? padded : cap;
+        }
         const account = privateKeyToAccount(ctl.account.evm.privateKey);
         const base = {
           chainId,
