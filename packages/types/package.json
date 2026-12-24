@@ -1,6 +1,6 @@
 {
   "name": "@qorechain/qorex-types",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeScript types and detection helpers for the providers the QoreX wallet injects: EIP-1193 with EIP-6963, the QoreChain native provider and Solana Wallet Standard.",
   "license": "Apache-2.0",
   "author": "QoreChain Association",

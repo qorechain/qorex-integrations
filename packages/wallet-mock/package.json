@@ -1,6 +1,6 @@
 {
   "name": "@qorechain/qorex-wallet-mock",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Test double of the QoreX wallet for jsdom and Playwright: EIP-1193 with EIP-6963, the QoreChain native provider and Solana Wallet Standard, with real hybrid ML-DSA-87 signing on testnet.",
   "license": "Apache-2.0",
   "author": "QoreChain Association",
@@ -61,7 +61,7 @@
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
     "@qorechain/qorex-types": "workspace:*",
-    "@qorechain/qoresign": "0.1.0",
+    "@qorechain/qoresign": "0.3.2",
     "@scure/base": "2.4.0",
     "@scure/bip39": "2.4.0",
     "viem": "2.57.5"

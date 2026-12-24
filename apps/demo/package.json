@@ -21,7 +21,7 @@
   "devDependencies": {
     "@noble/curves": "2.4.0",
     "@playwright/test": "1.64.0",
-    "@qorechain/qoresign": "0.1.0",
+    "@qorechain/qoresign": "0.3.2",
     "@qorechain/qorex-synpress": "workspace:*",
     "@qorechain/qorex-wallet-mock": "workspace:*",
     "@scure/base": "2.4.0",

@@ -1,6 +1,6 @@
 {
   "name": "@qorechain/qorex-synpress",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Playwright fixtures in the Synpress v4 style for dApps that use the QoreX wallet: a mock mode backed by @qorechain/qorex-wallet-mock.",
   "license": "Apache-2.0",
   "author": "QoreChain Association",

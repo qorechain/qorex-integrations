@@ -1,6 +1,6 @@
 {
   "name": "@qorechain/qorex-interchain-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "QoreX wallet for Interchain Kit, with the QoreChain signAndBroadcast path.",
   "license": "Apache-2.0",
   "author": "QoreChain Association",
